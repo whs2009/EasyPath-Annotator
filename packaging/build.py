@@ -29,7 +29,8 @@ def audit(exe):
 def build():
     os.chdir(ROOT)
     py=sys.executable
-    osname={"darwin":"macos","win32":"windows","linux":"ubuntu"}[sys.platform]
+    from native_target import system_name
+    osname=system_name()
     arch={"amd64":"x64","x86_64":"x64","arm64":"arm64","aarch64":"arm64"}[platform.machine().lower()]
     target=osname+"-"+arch
     if os.environ.get("EXPECTED_TARGET",target)!=target:raise ValueError("Wrong native runner")
@@ -53,7 +54,7 @@ def build():
         check(exe)
     else:
         run(py,TOOL/"package_unix.py",exe,folder)
-        if osname=="ubuntu":
+        if osname in {"ubuntu","centos-stream9"}:
             pkg=folder/(name+".AppImage")
             with TemporaryDirectory() as tmp:
                 run(pkg,"--appimage-extract","AppRun",cwd=tmp)
@@ -63,7 +64,11 @@ def build():
         else:
             pkg=folder/(name+".dmg")
             with TemporaryDirectory() as tmp:
-                run("hdiutil","attach","-readonly","-nobrowse","-mountpoint",tmp,pkg)
+                for attempt in range(4):
+                    result=subprocess.run(["hdiutil","attach","-readonly","-nobrowse","-mountpoint",tmp,pkg])
+                    if result.returncode==0:break
+                    if attempt==3:result.check_returncode()
+                    sleep(3)
                 try:
                     mounted=Path(tmp)/"EasyPath Slide Annotator.app/Contents/MacOS"/name
                     if mounted.read_bytes()!=exe.read_bytes():raise ValueError("DMG executable mismatch")

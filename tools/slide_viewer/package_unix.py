@@ -17,7 +17,9 @@ PINS = {
 def package(binary, dest):
     machine = platform.machine().lower()
     arch = {"arm64":"arm64","aarch64":"arm64","x86_64":"x64"}[machine]
-    system = {"darwin":"macos","linux":"ubuntu"}[sys.platform]
+    sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"packaging"))
+    from native_target import system_name
+    system = system_name()
     tool="Annotator" if binary.name.startswith("EasyPath-Slide-Annotator-") else "Viewer"
     title="EasyPath Slide "+tool
     guide=Path(__file__).with_name("ANNOTATOR-GUIDE.md" if tool=="Annotator" else "USER-GUIDE.md")
@@ -36,7 +38,7 @@ def package(binary, dest):
             shutil.copy2(binary,contents/"MacOS"/name)
             (contents/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable=name,
                 CFBundleIdentifier="org.easypath.slide"+tool.lower(), CFBundlePackageType="APPL",
-                CFBundleName=title, CFBundleVersion="1", CFBundleShortVersionString={"Viewer":"0.2.4","Annotator":"0.2.4"}[tool])))
+                CFBundleName=title, CFBundleVersion="1", CFBundleShortVersionString="0.3.0")))
             shutil.copy2(guide,app)
             subprocess.run(["hdiutil","create","-volname",title,"-srcfolder",str(app),
                 "-format","UDZO",str(tmp/output.name)],check=True)
@@ -51,8 +53,11 @@ def package(binary, dest):
             asset,digest = PINS[machine]
             url = f"https://api.github.com/repos/AppImage/type2-runtime/releases/assets/{asset}"
             req = Request(url,headers={"Accept":"application/octet-stream","User-Agent":"EasyPath-native-build"})
-            with urlopen(req, timeout=60) as response:
-                runtime = response.read(4*1024*1024+1)
+            if system == "centos-stream9":
+                runtime = Path(os.environ["EASYPATH_APPIMAGE_RUNTIME"]).read_bytes()
+            else:
+                with urlopen(req, timeout=60) as response:
+                    runtime = response.read(4*1024*1024+1)
             if hashlib.sha256(runtime).hexdigest() != digest:
                 raise ValueError("AppImage runtime digest mismatch.")
             with (tmp/output.name).open("xb") as out, squash.open("rb") as inp:

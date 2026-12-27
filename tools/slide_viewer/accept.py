@@ -64,6 +64,7 @@ def accept(exe):
             assert {r[0] for r in restored.visible(1)}=={"tags","words"}
             print("Verified Annotator edits, frame isolation and reopened native sidecars",flush=True)
         run(["--gui-smoke"])
+        run(["--check-media"])
         run(["--check-slide-details",scan,stack])
         args=["--check-navigation",scan,stack,out]
         run(args)

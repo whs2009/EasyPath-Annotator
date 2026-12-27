@@ -57,6 +57,7 @@ static void modal(Fl_Window& win){
     win.set_modal();win.show();
     while(win.shown())Fl::wait();
 }
+#include "media_panel.hpp"
 static std::string zoom_text(int z){
     char b[80];std::snprintf(b,sizeof b,"Z%d  |  %.4gx",z,std::ldexp(40.,z-12));return b;
 }
@@ -88,7 +89,7 @@ struct ToolButton:Fl_Button {
 struct Viewer {
     Window win;
     Canvas canvas{*this};
-    Fl_Button add{12,10,112,32,"Open slides..."};
+    Fl_Button add{12,10,112,32,"Open data..."};
     Fl_Choice slides{172,10,380,32,"Slide"},frames{618,10,124,32,"Frame"};
     ToolButton preview{ToolButton::Preview,"Slide preview"},metadata{ToolButton::Info,"Slide/image metadata"},measure{ToolButton::Ruler,"Measure"},
         download{ToolButton::Download,"Download"},full{ToolButton::Full,"Fullscreen"};
@@ -149,7 +150,7 @@ struct Viewer {
             w->callback([](Fl_Widget*w,void*u){((Viewer*)u)->rotate(((Fl_Valuator*)w)->value());},this);
         angle.when(FL_WHEN_ENTER_KEY|FL_WHEN_RELEASE);
         for(Fl_Widget* w:std::vector<Fl_Widget*>{&slides,&frames,&preview,&metadata,&measure,&download,&rotation,&angle,&zero,&minus,&plus,&fit,&toggle_map})w->deactivate();
-        message("Open local whole-slide files.");layout();
+        message("Open a slide, DICOM series, time series, table or video.");layout();
     }
     virtual ~Viewer(){cancel_map();win.hide();win.owner=nullptr;slides.menu(nullptr);}
     Item& it(){return items.at(active);}
@@ -495,6 +496,7 @@ void Viewer::action(Fl_Widget* b){
         else{win.fullscreen();full.label("Exit fullscreen");}return;
     }
     if(b==&add){
+        if(media::choose(&add,editing()))return;
         Fl_Native_File_Chooser picker(Fl_Native_File_Chooser::BROWSE_MULTI_FILE);picker.title("Open whole-slide files");
         picker.filter("Whole-slide images\t*.{svs,ndpi,scn,mrxs,bif,svslide,tif,tiff,ep,dcm,dicom,isyntax}");
         if(picker.show()==0&&picker.count()>0){

@@ -1,0 +1,71 @@
+name: Build and test CentOS Stream 9 General edition
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [codex/centos-stream9]
+    paths: ['packaging/**', 'tools/**', '.github/workflows/centos.yml']
+permissions:
+  contents: read
+jobs:
+  centos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: quay.io/centos/centos@sha256:4749356721783432b676d1af390d3c67df1a59e6de5831d6d5ca8b619ef005ec
+    env:
+      EXPECTED_TARGET: centos-stream9-x64
+      EASYPATH_APPIMAGE_RUNTIME: /tmp/easypath-centos-appimage-runtime
+    steps:
+      - name: Provision the EL9 build environment
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          [[ $ID == centos && $NAME == 'CentOS Stream' && $VERSION_ID == 9 && $(uname -m) == x86_64 ]]
+          # Drop slow mirrors instead of spending the build window fetching metadata.
+          install_packages() {
+            local attempt
+            for attempt in 1 2; do
+              if dnf --setopt=timeout=15 --setopt=minrate=32768 --setopt=retries=3 "$@"; then
+                return 0
+              fi
+              if [[ $attempt == 1 ]]; then sleep 5; fi
+            done
+            return 1
+          }
+          install_packages install -y epel-release dnf-plugins-core
+          install_packages --enablerepo=crb --disablerepo=epel-cisco-openh264 install -y git gcc-c++ cmake make jq tar gzip findutils diffutils shadow-utils python3.12 python3.12-devel python3.12-pip libX11-devel libXext-devel libXft-devel libXrender-devel libXfixes-devel libXcursor-devel libXinerama-devel fontconfig-devel libpng-devel libjpeg-turbo-devel zlib-devel squashfs-tools xorg-x11-server-Xvfb xorg-x11-xauth
+          useradd --create-home builder
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch the fixed public AppImage runtime
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/octet-stream' \
+            https://api.github.com/repos/AppImage/type2-runtime/releases/assets/657374641 -o "$EASYPATH_APPIMAGE_RUNTIME"
+          echo "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46  $EASYPATH_APPIMAGE_RUNTIME" | sha256sum -c -
+          chmod 444 "$EASYPATH_APPIMAGE_RUNTIME"
+      - name: Build and test the packaged General executable without vendor SDKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -d vendor_sdk && test ! -d easypath/vendor_libs
+          install -d -o builder -g builder /home/builder/source
+          tar --exclude=.git -cf - . | tar -C /home/builder/source -xf -
+          chown -R builder:builder /home/builder/source
+          runuser -u builder -- bash -c 'set -eu; cd /home/builder/source; python3.12 -m venv /home/builder/venv; source /home/builder/venv/bin/activate; python -m pip install --only-binary=:all: -r tools/slide_viewer/requirements-build.txt; xvfb-run -a python -B packaging/build.py'
+          mkdir verified
+          cp /home/builder/source/verified/*-centos-stream9-x64.AppImage verified/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: general-centos-stream9-x64
+          path: verified/*.AppImage
+          if-no-files-found: error
+          compression-level: 0

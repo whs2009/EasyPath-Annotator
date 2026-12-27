@@ -10,7 +10,7 @@ def main(argv, *, annotator=False):
     annotation_check=annotator and len(argv)==4 and argv[0]=="--check-annotations"
     zoom_check=(len(argv)==4 and argv[0]=="--check-ndpi-zoom" and Path(argv[1]).suffix.lower()==".ndpi"
                 and argv[2] in {"20","40"} and argv[3] in {"openslide","vendor_sdk"})
-    if argv and argv!=["--gui-smoke"] and not (zoom_check or annotation_check or (len(argv)==4 and argv[0]=="--check-navigation") or (len(argv)==3 and argv[0] in {"--check-overlays","--check-slide-details"})):
+    if argv and argv!=["--gui-smoke"] and not (argv==["--check-media"] or zoom_check or annotation_check or (len(argv)==4 and argv[0]=="--check-navigation") or (len(argv)==3 and argv[0] in {"--check-overlays","--check-slide-details"})):
         return 2
     from engine import OverviewCache,Session,save_view
     import numpy as np
@@ -67,6 +67,12 @@ def main(argv, *, annotator=False):
         except Exception:return 1
     dll={"win32":"viewer_ui.dll","linux":"libviewer_ui.so","darwin":"libviewer_ui.dylib"}[sys.platform]
     ui=C.CDLL(str(root/(dll.replace("viewer","annotator") if annotator else dll)))
+    from media_bridge import register
+    media_handle=register(ui,annotator,text)
+    if argv==["--check-media"]:
+        from media_accept import run
+        run(ui,annotator)
+        return 0
     try:
         if zoom_check:
             ui.viewer_ndpi_zoom.argtypes=[op,rd,C.c_char_p,integer]

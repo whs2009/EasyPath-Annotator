@@ -12,8 +12,10 @@ root = src.parents[1]
 
 system = platform.system()
 arch = {"amd64":"x64","x86_64":"x64","aarch64":"arm64","arm64":"arm64"}[platform.machine().lower()]
-target = {"Windows":"windows","Darwin":"macos","Linux":"ubuntu"}[system] + "-" + arch
-if target not in {"windows-x64","macos-x64","macos-arm64","ubuntu-x64","ubuntu-arm64"}:
+sys.path.insert(0,str(root/"packaging"))
+from native_target import system_name
+target = system_name() + "-" + arch
+if target not in {"centos-stream9-x64","windows-x64","macos-x64","macos-arm64","ubuntu-x64","ubuntu-arm64"}:
     raise ValueError("Unsupported desktop target")
 name = "EasyPath-Slide-Annotator-" + target
 annotator=True
@@ -40,6 +42,11 @@ data += collect_data_files("upath", includes=["**/*.json"])
 hidden = ["openslide_bin", "imagecodecs._jpegxl", "imagecodecs._jpeg2k", "imagecodecs._jpeg8", "imagecodecs._imcd",
           "imagecodecs._shared", "imagecodecs._shared_cython", "imagecodecs._deflate", "imagecodecs._zlib",
           "encodings.utf_8", "pydicom.pixels.encoders.native"]
+from PyInstaller.utils.hooks import collect_submodules, collect_delvewheel_libs_directory
+hidden += collect_submodules("av") + ["pydicom.pixels.decoders.native"]
+binaries += collect_dynamic_libs("av")
+if sys.platform == "win32":
+    data, binaries = collect_delvewheel_libs_directory("av", datas=data, binaries=binaries)
 a = Analysis([str(src/"annotator_main.py")], pathex=[str(src),str(root)], binaries=binaries, datas=data,
              hiddenimports=hidden, excludes=["easypath.api","easypath.storage","torch","cv2","matplotlib","tkinter","IPython","pytest","scipy","pandas"])
 pyz = PYZ(a.pure)
